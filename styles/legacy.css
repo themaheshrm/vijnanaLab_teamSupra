@@ -1,0 +1,17 @@
+/*
+ * TEMPORARY. Keeps pages that are not redesigned yet (Home, Subjects, dashboards,
+ * About, Contact, Login, Profile, AI Tutor) readable after the Tailwind CDN was removed.
+ * No blur, no gradients. Delete this file in Phase 3 once every page uses the tokens.
+ */
+.glass-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.glass-nav {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.font-display {
+  font-family: var(--font-sans);
+  font-weight: 650;
+}
