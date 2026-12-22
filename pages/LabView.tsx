@@ -1,536 +1,522 @@
-
-import React, { useState, useEffect } from 'react';
-import { useParams, Link, Navigate } from 'react-router-dom';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Download, FileUp, Square, Volume2 } from 'lucide-react';
 import { SUBJECTS } from '../constants';
-import { 
-  ChevronRight, AlertTriangle, BookOpen, Activity, Eye, Play, 
-  Save, Volume2, Languages, FileText, HelpCircle, CheckCircle, GraduationCap, Globe, ClipboardList, Upload, ArrowLeft
-} from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
-import SimulationStage from '../components/SimulationStage';
+import { Button, DataTable, EmptyState, Notice, Select, Skeleton, TabPanel, Tabs } from '../components/ui';
+import { RichText } from '../components/RichText';
+import { cx } from '../lib/cx';
+import { LANGS, Lang, useLang } from '../lib/i18n';
+import { labKindLabel, subjectMarker } from '../lib/labs';
+import type { LabExperiment, SubjectData } from '../types';
+import { readSavedTitrationRows } from '../labs/titration/useTitration';
+import { concordantRows, formatMl, titre } from '../labs/titration/model';
+import { downloadObservationsCsv } from '../labs/titration/TitrationLab';
+import { HANDS_ON_LABS } from '../labs/registry';
 
-// Fix for Framer Motion type definitions in strict environments
-const MotionDiv = motion.div as any;
+const TitrationLab = lazy(() => import('../labs/titration/TitrationLab'));
+const SimulationStage = lazy(() => import('../components/SimulationStage'));
+
+type Stage = 'prepare' | 'experiment' | 'check' | 'submit';
+const STAGES: Stage[] = ['prepare', 'experiment', 'check', 'submit'];
 
 const LabView: React.FC = () => {
   const { subjectId, labId } = useParams<{ subjectId: string; labId: string }>();
-  const [activeTab, setActiveTab] = useState<'aim' | 'theory' | 'procedure' | 'simulation' | 'observation' | 'viva' | 'quiz' | 'applications' | 'assignment'>('aim');
-  const [lang, setLang] = useState<'en' | 'hi' | 'kn'>('en');
-  const [teacherMode, setTeacherMode] = useState(false);
-  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
-  const [showQuizResult, setShowQuizResult] = useState(false);
-  const [submissionFile, setSubmissionFile] = useState<File | null>(null);
+  const [params, setParams] = useSearchParams();
+  const { lang, setLang, t } = useLang();
 
-  const subject = SUBJECTS.find(s => s.id === subjectId);
-  const lab = subject?.labs.find(l => l.id === labId);
+  const subject = SUBJECTS.find((s) => s.id === subjectId);
+  const lab = subject?.labs.find((l) => l.id === labId);
+
+  // Open on the experiment: a student is in the simulation the moment the page loads.
+  const stageParam = params.get('stage') as Stage | null;
+  const stage: Stage = stageParam && STAGES.includes(stageParam) ? stageParam : 'experiment';
+  const setStage = (s: Stage) => {
+    const next = new URLSearchParams(params);
+    next.set('stage', s);
+    setParams(next, { replace: true });
+  };
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [labId]);
+  }, [labId, stage]);
 
   if (!subject || !lab) return <Navigate to="/subjects" replace />;
 
-  const tabs = [
-    { id: 'aim', label: { en: 'Aim & Eq', hi: 'उद्देश्य', kn: 'ಗುರಿ' }, icon: GraduationCap },
-    { id: 'theory', label: { en: 'Theory', hi: 'सिद्धांत', kn: 'ಸಿದ್ಧಾಂತ' }, icon: BookOpen },
-    { id: 'procedure', label: { en: 'Procedure', hi: 'प्रक्रिया', kn: 'ವಿಧಾನ' }, icon: Activity },
-    { id: 'simulation', label: { en: 'Simulation', hi: 'सिमुलेशन', kn: 'ಸಿಮ್ಯುಲೇಶನ್' }, icon: Play },
-    { id: 'observation', label: { en: 'Observation', hi: 'अवलोकन', kn: 'ವೀಕ್ಷಣೆ' }, icon: Eye },
-    { id: 'applications', label: { en: 'Real World', hi: 'वास्तविक दुनिया', kn: 'ನೈಜ ಜಗತ್ತು' }, icon: Globe },
-    { id: 'viva', label: { en: 'Viva Voce', hi: 'मौखिक', kn: 'ಮೌಖಿಕ' }, icon: HelpCircle },
-    { id: 'quiz', label: { en: 'Quiz', hi: 'प्रश्नोत्तरी', kn: 'ರಸಪ್ರಶ್ನೆ' }, icon: CheckCircle },
-    { id: 'assignment', label: { en: 'Assignment', hi: 'असाइनमेंट', kn: 'ನಿಯೋಜನೆ' }, icon: ClipboardList },
-  ];
+  return (
+    <div lang={lang} className="flex flex-1 flex-col bg-ground">
+      {/* Lab bar: where you are, which stage, language */}
+      <div className="sticky top-14 z-20 border-b border-line bg-surface">
+        <div className="flex flex-col gap-x-6 gap-y-1 px-4 pt-2 sm:px-6 lg:min-h-14 lg:flex-row lg:items-center lg:pt-0">
+          <div className="flex min-w-0 items-center gap-2 lg:w-[30%] lg:shrink-0">
+            <Link
+              to={`/subjects/${subject.id}`}
+              className="-ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-ink"
+              aria-label={`Back to ${subject.name} labs`}
+              title={`Back to ${subject.name} labs`}
+            >
+              <ArrowLeft size={20} aria-hidden="true" />
+            </Link>
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-xs text-muted">
+                <span aria-hidden="true" className="size-2 rounded-full" style={{ background: subjectMarker(subject.id) }} />
+                {subject.name === 'CS' ? 'Computer Science' : subject.name} · {labKindLabel(lab.id)}
+              </p>
+              <h1 className="truncate text-base font-semibold leading-tight text-ink sm:text-lg">{lab.title}</h1>
+            </div>
+          </div>
+          <div className="-mx-1 flex min-w-0 flex-1 items-center justify-between gap-3">
+            <Tabs<Stage>
+              label="Lab stages"
+              idBase="lab"
+              variant="stages"
+              value={stage}
+              onChange={setStage}
+              items={STAGES.map((s, i) => ({ id: s, label: t(s), prefix: i + 1 }))}
+              className="min-w-0"
+            />
+            <Select
+              label={t('language')}
+              hideLabel
+              value={lang}
+              onChange={(e) => setLang(e.target.value as Lang)}
+              options={LANGS.map((l) => ({ value: l.id, label: l.native }))}
+              containerClassName="hidden w-36 shrink-0 sm:flex"
+              className="min-h-9 text-sm"
+            />
+          </div>
+        </div>
+      </div>
 
-  const speakText = (text: string) => {
-    if ('speechSynthesis' in window) {
+      <TabPanel idBase="lab" id="prepare" active={stage === 'prepare'} className="flex-1 focus:outline-none">
+        <PrepareStage lab={lab} subject={subject} onStart={() => setStage('experiment')} />
+      </TabPanel>
+      <TabPanel idBase="lab" id="experiment" active={stage === 'experiment'} className="flex-1 focus:outline-none">
+        <ExperimentStage lab={lab} subject={subject} />
+      </TabPanel>
+      <TabPanel idBase="lab" id="check" active={stage === 'check'} className="flex-1 focus:outline-none">
+        <CheckStage lab={lab} onNext={() => setStage('submit')} />
+      </TabPanel>
+      <TabPanel idBase="lab" id="submit" active={stage === 'submit'} className="flex-1 focus:outline-none">
+        <SubmitStage lab={lab} />
+      </TabPanel>
+
+      {/* Language on small screens sits at the end of the page, out of the lab bar. */}
+      <div className={cx('border-t border-line bg-surface px-4 py-3 sm:hidden', stage === 'experiment' && lab.id === 'c1' && 'mb-44')}>
+        <Select
+          label={t('language')}
+          value={lang}
+          onChange={(e) => setLang(e.target.value as Lang)}
+          options={LANGS.map((l) => ({ value: l.id, label: l.native }))}
+        />
+      </div>
+    </div>
+  );
+};
+
+/* ---------------------------------------------------------------- Prepare */
+
+const Section: React.FC<{ title: string; children: React.ReactNode; aside?: React.ReactNode }> = ({ title, children, aside }) => (
+  <section className="flex flex-col gap-3 border-t border-line pt-6 first:border-t-0 first:pt-0">
+    <div className="flex items-center justify-between gap-3">
+      <h2 className="text-xl font-semibold text-ink">{title}</h2>
+      {aside}
+    </div>
+    <div className="text-base text-ink">{children}</div>
+  </section>
+);
+
+const PrepareStage: React.FC<{ lab: LabExperiment; subject: SubjectData; onStart: () => void }> = ({ lab, onStart }) => {
+  const c = lab.content;
+  const [speaking, setSpeaking] = useState(false);
+  const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+  useEffect(() => () => window.speechSynthesis?.cancel(), []);
+
+  const toggleSpeak = () => {
+    if (!c?.theory) return;
+    if (speaking) {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      window.speechSynthesis.speak(utterance);
+      setSpeaking(false);
+      return;
     }
+    const u = new SpeechSynthesisUtterance(c.theory.replace(/\*\*/g, ''));
+    u.onend = () => setSpeaking(false);
+    window.speechSynthesis.speak(u);
+    setSpeaking(true);
   };
 
-  const handleQuizSubmit = () => {
-    setShowQuizResult(true);
-  };
-
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-      if (e.target.files && e.target.files[0]) {
-          setSubmissionFile(e.target.files[0]);
-      }
-  };
+  if (!c) {
+    return (
+      <div className="mx-auto max-w-3xl p-6">
+        <EmptyState title="No preparation notes for this lab yet">You can go straight to the experiment.</EmptyState>
+      </div>
+    );
+  }
 
   return (
-    <div className="pt-20 min-h-screen flex flex-col bg-slate-50 dark:bg-[#0f172a] overflow-hidden font-sans transition-colors duration-300">
-      {/* Top Bar */}
-      <div className="bg-white/80 dark:bg-slate-900/80 border-b border-slate-200 dark:border-white/5 backdrop-blur-md px-6 py-3 flex justify-between items-center z-20">
-         <div className="flex items-center text-sm text-slate-500 dark:text-gray-400 overflow-hidden whitespace-nowrap">
-            <Link to="/" className="hover:text-slate-900 dark:hover:text-white">Home</Link>
-            <ChevronRight size={14} className="mx-2" />
-            <Link to="/subjects" className="hover:text-slate-900 dark:hover:text-white">Subjects</Link>
-            <ChevronRight size={14} className="mx-2" />
-            <Link to={`/subjects/${subject.id}`} style={{ color: subject.hex }} className="font-medium hover:brightness-110 hover:underline">{subject.name}</Link>
-            <ChevronRight size={14} className="mx-2" />
-            <span className="text-slate-900 dark:text-white truncate">{lab.title}</span>
-         </div>
-         
-         <div className="flex items-center gap-4">
-            <button 
-                onClick={() => setTeacherMode(!teacherMode)}
-                className={`text-xs px-2 py-1 rounded border transition-colors ${
-                    teacherMode 
-                    ? 'bg-blue-600 border-blue-400 text-white' 
-                    : 'border-slate-300 dark:border-gray-600 text-slate-500 dark:text-gray-400 hover:border-slate-400 dark:hover:border-gray-500'
-                }`}
-            >
-                {teacherMode ? 'Teacher Mode On' : 'Student Mode'}
-            </button>
-            <div className="flex items-center gap-2 bg-slate-100 dark:bg-white/5 rounded-full px-3 py-1 border border-slate-200 dark:border-white/10">
-                <Languages size={14} className="text-slate-500 dark:text-gray-300" />
-                <select 
-                    value={lang} 
-                    onChange={(e) => setLang(e.target.value as any)}
-                    className="bg-transparent text-xs text-slate-700 dark:text-white focus:outline-none cursor-pointer"
-                >
-                    <option value="en" className="bg-white dark:bg-slate-800">English</option>
-                    <option value="hi" className="bg-white dark:bg-slate-800">Hindi</option>
-                    <option value="kn" className="bg-white dark:bg-slate-800">Kannada</option>
-                </select>
-            </div>
-         </div>
+    <div className="mx-auto grid max-w-6xl gap-8 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:py-10">
+      <article className="flex max-w-[72ch] flex-col gap-8">
+        <Section title="Aim">
+          <p className="text-lg">{c.aim}</p>
+        </Section>
+
+        {c.objectives?.length ? (
+          <Section title="You will learn">
+            <ul className="list-disc space-y-1 pl-6">
+              {c.objectives.map((o, i) => (
+                <li key={i}>{o}</li>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
+
+        <Section
+          title="Theory"
+          aside={
+            canSpeak ? (
+              <Button size="sm" variant="ghost" onClick={toggleSpeak} icon={speaking ? <Square size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}>
+                {speaking ? 'Stop reading' : 'Read aloud'}
+              </Button>
+            ) : null
+          }
+        >
+          <RichText text={c.theory} className="flex flex-col gap-4 leading-relaxed" />
+        </Section>
+
+        <Section title="Safety">
+          {c.safety?.length ? (
+            <ul className="list-disc space-y-1 pl-6">
+              {c.safety.map((s, i) => (
+                <li key={i}>{s}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted">No lab-specific precautions are listed for this experiment. Follow your school's general lab rules.</p>
+          )}
+        </Section>
+
+        {c.realWorldApplications?.length ? (
+          <Section title="Where this is used">
+            <ul className="list-disc space-y-1 pl-6">
+              {c.realWorldApplications.map((a, i) => (
+                <li key={i}>{a}</li>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
+      </article>
+
+      <aside className="flex flex-col gap-4 lg:sticky lg:top-[8rem] lg:self-start">
+        <div className="rounded-lg border border-line bg-surface p-4">
+          <h2 className="text-sm font-medium text-muted">You need</h2>
+          <ul className="mt-2 flex flex-col divide-y divide-line">
+            {c.requirements.map((r, i) => (
+              <li key={i} className="py-2 text-ink">
+                {r}
+              </li>
+            ))}
+          </ul>
+          <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3 text-sm">
+            <dt className="text-muted">Time</dt>
+            <dd className="text-ink">{lab.duration}</dd>
+            <dt className="text-muted">Difficulty</dt>
+            <dd className="text-ink">{lab.difficulty}</dd>
+          </dl>
+        </div>
+        <Button variant="accent" size="lg" fullWidth onClick={onStart}>
+          Go to the experiment
+        </Button>
+      </aside>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------- Experiment */
+
+const ExperimentStage: React.FC<{ lab: LabExperiment; subject: SubjectData }> = ({ lab, subject }) => {
+  const HandsOn = HANDS_ON_LABS[lab.id];
+  if (HandsOn) {
+    return (
+      <Suspense fallback={<Skeleton className="m-6 h-[60vh]" label="Loading apparatus" />}>
+        <HandsOn />
+      </Suspense>
+    );
+  }
+  if (lab.id === 'c1') {
+    return (
+      <Suspense fallback={<Skeleton className="m-6 h-[60vh]" label="Loading apparatus" />}>
+        <TitrationLab procedure={lab.content?.procedure ?? []} />
+      </Suspense>
+    );
+  }
+  return <LegacyExperiment lab={lab} subject={subject} />;
+};
+
+/** Labs not yet redrawn: the existing simulation, plus a notebook-style table. */
+const LegacyExperiment: React.FC<{ lab: LabExperiment; subject: SubjectData }> = ({ lab, subject }) => {
+  const table = lab.content?.observationTable;
+  const rowCount = table?.rows ?? 5;
+  const rows = useMemo(() => Array.from({ length: rowCount }, (_, i) => ({ n: i + 1 })), [rowCount]);
+  return (
+    <div className="flex flex-col gap-6 p-4 sm:p-6">
+      <div className="h-[65vh] min-h-[360px] overflow-hidden rounded-lg border border-line bg-surface">
+        <Suspense fallback={<Skeleton className="h-full w-full" label="Loading simulation" />}>
+          <SimulationStage subjectId={subject.id} labId={lab.id} hex={subject.hex} isActive />
+        </Suspense>
       </div>
+      {table && (
+        <section aria-labelledby="obs-legacy" className="flex flex-col gap-2">
+          <h2 id="obs-legacy" className="text-base font-semibold text-ink">
+            Observations
+          </h2>
+          <DataTable
+            caption="Observation table. Type your readings; they are not saved."
+            columns={[
+              { key: 'n', header: '#', numeric: true, align: 'left', render: (r: { n: number }) => r.n },
+              ...table.columns.map((col, ci) => ({
+                key: `c${ci}`,
+                header: col,
+                render: (r: { n: number }) => (
+                  <input
+                    aria-label={`${col}, row ${r.n}`}
+                    className="reading min-h-9 w-full min-w-24 rounded-sm border border-line-strong bg-surface px-2 text-sm text-ink"
+                  />
+                ),
+              })),
+            ]}
+            rows={rows}
+            rowKey={(r) => String(r.n)}
+          />
+        </section>
+      )}
+    </div>
+  );
+};
 
-      <div className="flex flex-col lg:flex-row flex-1 min-h-0 relative">
-        
-        {/* Sidebar / Tabs */}
-        <div className="lg:w-64 bg-white/50 dark:bg-slate-900/50 border-r border-slate-200 dark:border-white/5 flex lg:flex-col overflow-x-auto lg:overflow-y-auto scrollbar-hide shrink-0">
-            <div className="p-4 hidden lg:block">
-                <Link to={`/subjects/${subject.id}`} className="group flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-gray-400 mb-6 hover:text-slate-900 dark:hover:text-white transition-colors">
-                    <div className="w-6 h-6 rounded-lg bg-slate-200 dark:bg-white/10 flex items-center justify-center group-hover:bg-slate-300 dark:group-hover:bg-white/20 transition-colors">
-                        <ArrowLeft size={14} />
-                    </div>
-                    Back to Modules
-                </Link>
-                <h1 className="text-xl font-bold text-slate-900 dark:text-white leading-tight transition-colors">{lab.title}</h1>
-                <p className="text-xs text-slate-500 dark:text-gray-400 mt-1">{lab.difficulty} • {lab.duration}</p>
+/* ------------------------------------------------------------------ Check */
+
+const CheckStage: React.FC<{ lab: LabExperiment; onNext: () => void }> = ({ lab, onNext }) => {
+  const viva = lab.content?.vivaQuestions ?? [];
+  const quiz = lab.content?.quizQuestions ?? [];
+  const [answers, setAnswers] = useState<Record<number, number>>({});
+  const [checked, setChecked] = useState(false);
+  const score = quiz.filter((q) => answers[q.id] === q.correctIndex).length;
+  const answered = Object.keys(answers).length;
+
+  return (
+    <div className="mx-auto grid max-w-6xl gap-10 px-4 py-6 sm:px-6 lg:grid-cols-2 lg:py-10">
+      <section aria-labelledby="viva-h" className="flex flex-col gap-3">
+        <h2 id="viva-h" className="text-xl font-semibold text-ink">
+          Viva questions
+        </h2>
+        <p className="text-sm text-muted">Answer out loud first, then open the question to compare.</p>
+        {viva.length ? (
+          <div className="divide-y divide-line rounded-lg border border-line bg-surface">
+            {viva.map((q, i) => (
+              <details key={i} className="group">
+                <summary className="flex min-h-12 list-none items-start gap-3 px-4 py-3 text-ink hover:bg-sunken [&::-webkit-details-marker]:hidden">
+                  <span className="reading mt-0.5 text-sm text-muted">{String(i + 1).padStart(2, '0')}</span>
+                  <span className="flex-1">{q.question}</span>
+                  <span aria-hidden="true" className="text-muted transition-transform duration-150 group-open:rotate-90">
+                    ›
+                  </span>
+                </summary>
+                <p className="border-l-[3px] border-primary bg-sunken px-4 py-3 ml-11 mr-4 mb-3 text-ink">{q.answer}</p>
+              </details>
+            ))}
+          </div>
+        ) : (
+          <EmptyState compact title="No viva questions for this lab yet" />
+        )}
+      </section>
+
+      <section aria-labelledby="quiz-h" className="flex flex-col gap-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id="quiz-h" className="text-xl font-semibold text-ink">
+            Quiz
+          </h2>
+          {quiz.length > 0 && (
+            <span className="reading text-sm text-muted">
+              {checked ? `${score} / ${quiz.length} correct` : `${answered} / ${quiz.length} answered`}
+            </span>
+          )}
+        </div>
+        {quiz.length ? (
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setChecked(true);
+            }}
+          >
+            {quiz.map((q, i) => {
+              const picked = answers[q.id];
+              const right = picked === q.correctIndex;
+              return (
+                <fieldset key={q.id} className="rounded-lg border border-line bg-surface p-4">
+                  <legend className="sr-only">Question {i + 1}</legend>
+                  <p className="mb-3 text-ink">
+                    <span className="reading mr-2 text-sm text-muted">{i + 1}.</span>
+                    {q.question}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {q.options.map((opt, oi) => {
+                      const isCorrect = oi === q.correctIndex;
+                      const state = checked ? (isCorrect ? 'correct' : picked === oi ? 'wrong' : 'idle') : picked === oi ? 'picked' : 'idle';
+                      return (
+                        <label
+                          key={oi}
+                          className={cx(
+                            'flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-ink',
+                            checked ? 'cursor-default' : 'cursor-pointer hover:bg-sunken',
+                            state === 'picked' && 'border-primary bg-primary-soft',
+                            state === 'correct' && 'border-success bg-success-soft',
+                            state === 'wrong' && 'border-danger bg-danger-soft',
+                            state === 'idle' && 'border-line-strong'
+                          )}
+                        >
+                          <input
+                            type="radio"
+                            name={`q${q.id}`}
+                            checked={picked === oi}
+                            disabled={checked}
+                            onChange={() => setAnswers((a) => ({ ...a, [q.id]: oi }))}
+                            className="size-4 accent-[var(--primary)]"
+                          />
+                          <span className="flex-1">{opt}</span>
+                          {state === 'correct' && <span className="text-sm font-medium text-success">Correct answer</span>}
+                          {state === 'wrong' && <span className="text-sm font-medium text-danger">Your answer</span>}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {checked && picked === undefined && <p className="mt-2 text-sm text-muted">Not answered.</p>}
+                  {checked && picked !== undefined && !right && <p className="sr-only">Incorrect.</p>}
+                </fieldset>
+              );
+            })}
+            <div className="flex flex-wrap gap-2">
+              {!checked ? (
+                <Button type="submit" variant="accent" disabled={answered === 0}>
+                  Check answers
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    onClick={() => {
+                      setChecked(false);
+                      setAnswers({});
+                    }}
+                  >
+                    Try again
+                  </Button>
+                  <Button variant="primary" onClick={onNext}>
+                    Go to Submit
+                  </Button>
+                </>
+              )}
             </div>
-            
-            <nav className="flex lg:flex-col p-2 lg:p-4 gap-2">
-                {tabs.map(tab => (
-                    <button
-                        key={tab.id}
-                        onClick={() => setActiveTab(tab.id as any)}
-                        className={`
-                            flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all whitespace-nowrap
-                            ${activeTab === tab.id 
-                                ? 'bg-slate-200 dark:bg-white/10 text-slate-900 dark:text-white shadow-sm border border-slate-300 dark:border-white/10' 
-                                : 'text-slate-500 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5'
-                            }
-                        `}
-                        style={activeTab === tab.id ? { borderLeft: `4px solid ${subject.hex}` } : {}}
-                    >
-                        <tab.icon size={18} style={activeTab === tab.id ? { color: subject.hex } : {}} />
-                        <span>{tab.label[lang]}</span>
-                    </button>
-                ))}
-            </nav>
-
-            {teacherMode && (
-                 <div className="mt-auto p-4 border-t border-slate-200 dark:border-white/10 bg-blue-50 dark:bg-blue-900/20">
-                    <h3 className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase mb-2">Teacher Controls</h3>
-                    <button className="w-full mb-2 py-2 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors">Assign to Class</button>
-                    <button className="w-full py-2 rounded border border-blue-400/30 text-blue-600 dark:text-blue-300 hover:bg-blue-100 dark:hover:text-white text-xs transition-colors">Download Worksheet</button>
-                 </div>
+            {checked && (
+              <p role="status" className="text-ink">
+                You got <span className="reading font-semibold">{score}</span> of <span className="reading">{quiz.length}</span> right.
+              </p>
             )}
+          </form>
+        ) : (
+          <EmptyState compact title="No quiz for this lab yet" />
+        )}
+      </section>
+    </div>
+  );
+};
+
+/* ----------------------------------------------------------------- Submit */
+
+const SubmitStage: React.FC<{ lab: LabExperiment }> = ({ lab }) => {
+  const assignments = lab.content?.assignments ?? [];
+  const [file, setFile] = useState<File | null>(null);
+  const rows = lab.id === 'c1' ? readSavedTitrationRows() : [];
+  const conc = concordantRows(rows);
+  const total = assignments.reduce((a, b) => a + b.marks, 0);
+
+  return (
+    <div className="mx-auto grid max-w-6xl gap-10 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:py-10">
+      <section aria-labelledby="asg-h" className="flex flex-col gap-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id="asg-h" className="text-xl font-semibold text-ink">
+            Assignment
+          </h2>
+          {total > 0 && <span className="reading text-sm text-muted">{total} marks</span>}
         </div>
+        {assignments.length ? (
+          <ol className="divide-y divide-line rounded-lg border border-line bg-surface">
+            {assignments.map((a, i) => (
+              <li key={a.id} className="flex gap-4 px-4 py-3">
+                <span className="reading mt-0.5 text-sm text-muted">{i + 1}.</span>
+                <p className="flex-1 text-ink">{a.question}</p>
+                <span className="reading shrink-0 text-sm text-muted">
+                  {a.marks} {a.marks === 1 ? 'mark' : 'marks'}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <EmptyState compact title="No assignment for this lab yet" />
+        )}
+      </section>
 
-        {/* Main Content Area */}
-        <div className="flex-1 relative bg-white dark:bg-slate-950 flex flex-col min-w-0 transition-colors">
-            
-            {/* Toolbar */}
-            <div className="h-12 border-b border-slate-200 dark:border-white/5 flex items-center justify-between px-6 bg-slate-50/50 dark:bg-white/[0.02]">
-                <span className="text-xs text-slate-500 dark:text-gray-500 uppercase tracking-wider font-bold">Virtual Lab Workspace</span>
-                <div className="flex gap-3">
-                     {activeTab === 'theory' && (
-                        <button onClick={() => speakText(lab.content?.theory || '')} className="p-1.5 hover:bg-slate-200 dark:hover:bg-white/10 rounded text-slate-400 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white" title="Read Aloud">
-                            <Volume2 size={16} />
-                        </button>
-                     )}
-                </div>
-            </div>
+      <aside className="flex flex-col gap-6">
+        {lab.id === 'c1' && (
+          <section aria-labelledby="your-obs" className="flex flex-col gap-2">
+            <h2 id="your-obs" className="text-base font-semibold text-ink">
+              Your observations
+            </h2>
+            {rows.length ? (
+              <>
+                <DataTable
+                  caption="Your recorded titration readings"
+                  hideCaption
+                  dense
+                  columns={[
+                    { key: 't', header: 'Trial', numeric: true, align: 'left', render: (r) => r.trial },
+                    { key: 'v', header: 'Titre (mL)', numeric: true, render: (r) => (titre(r) !== undefined ? formatMl(titre(r)!) : 'incomplete') },
+                    { key: 'c', header: 'Concordant', align: 'center', render: (_r, i) => (conc.has(i) ? 'Yes' : 'No') },
+                  ]}
+                  rows={rows}
+                  rowKey={(r) => String(r.trial)}
+                />
+                <Button icon={<Download size={18} aria-hidden="true" />} onClick={() => downloadObservationsCsv(rows)}>
+                  Download observations (CSV)
+                </Button>
+              </>
+            ) : (
+              <EmptyState compact title="No readings recorded yet">
+                Record readings in the Experiment stage and they will appear here.
+              </EmptyState>
+            )}
+          </section>
+        )}
 
-            {/* Content Container */}
-            <div className="flex-1 relative overflow-hidden">
-                <AnimatePresence mode="wait">
-                    
-                    {/* AIM & REQUIREMENTS */}
-                    {activeTab === 'aim' && (
-                        <MotionDiv 
-                            key="aim"
-                            initial={{opacity: 0, y: 10}} animate={{opacity: 1, y: 0}} exit={{opacity: 0, y: -10}}
-                            className="absolute inset-0 overflow-y-auto p-6 md:p-10 custom-scrollbar"
-                        >
-                            <div className="max-w-3xl mx-auto space-y-8">
-                                <section>
-                                    <h2 className="text-2xl font-display font-bold text-slate-900 dark:text-white mb-4 border-b border-slate-200 dark:border-white/10 pb-2">Aim</h2>
-                                    <p className="text-lg text-slate-700 dark:text-gray-300 leading-relaxed">{lab.content?.aim}</p>
-                                </section>
-
-                                {lab.content?.objectives && (
-                                    <section>
-                                        <h2 className="text-2xl font-display font-bold text-slate-900 dark:text-white mb-4 border-b border-slate-200 dark:border-white/10 pb-2">Learning Objectives</h2>
-                                        <ul className="list-disc list-inside space-y-2 text-slate-700 dark:text-gray-300 text-lg">
-                                            {lab.content.objectives.map((obj, i) => (
-                                                <li key={i}>{obj}</li>
-                                            ))}
-                                        </ul>
-                                    </section>
-                                )}
-
-                                <section>
-                                    <h2 className="text-2xl font-display font-bold text-slate-900 dark:text-white mb-4 border-b border-slate-200 dark:border-white/10 pb-2">Requirements</h2>
-                                    <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                        {lab.content?.requirements?.map((req, i) => (
-                                            <li key={i} className="flex items-center gap-3 p-3 rounded-lg bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/5">
-                                                <div className="w-2 h-2 rounded-full" style={{ backgroundColor: subject.hex }}></div>
-                                                <span className="text-slate-700 dark:text-gray-300">{req}</span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </section>
-                                <button onClick={() => setActiveTab('theory')} className="mt-8 px-6 py-3 rounded-full bg-slate-900 dark:bg-white/10 hover:bg-slate-800 dark:hover:bg-white/20 text-white font-medium flex items-center gap-2 transition-colors">
-                                    Next: Theory <ChevronRight size={16} />
-                                </button>
-                            </div>
-                        </MotionDiv>
-                    )}
-
-                    {/* THEORY */}
-                    {activeTab === 'theory' && (
-                        <MotionDiv 
-                            key="theory"
-                            initial={{opacity: 0, y: 10}} animate={{opacity: 1, y: 0}} exit={{opacity: 0, y: -10}}
-                            className="absolute inset-0 overflow-y-auto p-6 md:p-10 custom-scrollbar"
-                        >
-                             <div className="max-w-3xl mx-auto pb-12">
-                                <h2 className="text-3xl font-display font-bold mb-6" style={{color: subject.hex}}>Theoretical Background</h2>
-                                <div className="text-slate-700 dark:text-gray-300 text-lg leading-relaxed space-y-6">
-                                    {lab.content?.theory?.split('\n').map((para, i) => (
-                                        para.trim() && <p key={i}>{para}</p>
-                                    ))}
-                                </div>
-                                <button onClick={() => setActiveTab('procedure')} className="mt-8 px-6 py-3 rounded-full bg-slate-900 dark:bg-white/10 hover:bg-slate-800 dark:hover:bg-white/20 text-white font-medium flex items-center gap-2 transition-colors">
-                                    Next: Procedure <ChevronRight size={16} />
-                                </button>
-                            </div>
-                        </MotionDiv>
-                    )}
-
-                    {/* PROCEDURE */}
-                    {activeTab === 'procedure' && (
-                         <MotionDiv 
-                            key="procedure"
-                            initial={{opacity: 0, y: 10}} animate={{opacity: 1, y: 0}} exit={{opacity: 0, y: -10}}
-                            className="absolute inset-0 overflow-y-auto p-6 md:p-10 custom-scrollbar"
-                        >
-                            <div className="max-w-3xl mx-auto pb-12">
-                                {lab.content?.safety && (
-                                    <div className="mb-8 p-6 rounded-xl bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-500/20">
-                                        <h3 className="text-lg font-bold text-red-600 dark:text-red-400 mb-3 flex items-center gap-2">
-                                            <AlertTriangle size={20} /> Safety Precautions
-                                        </h3>
-                                        <ul className="list-disc list-inside space-y-1 text-slate-700 dark:text-gray-300">
-                                            {lab.content.safety.map((s, i) => <li key={i}>{s}</li>)}
-                                        </ul>
-                                    </div>
-                                )}
-
-                                <h2 className="text-3xl font-display font-bold mb-8" style={{color: subject.hex}}>Step-by-Step Procedure</h2>
-                                <div className="space-y-4">
-                                    {lab.content?.procedure?.map((step, index) => (
-                                        <div key={index} className="flex gap-5 p-5 rounded-2xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/5 hover:bg-slate-200 dark:hover:bg-white/10 transition-all">
-                                            <div className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center font-bold text-white text-sm shadow-lg" style={{backgroundColor: subject.hex}}>
-                                                {index + 1}
-                                            </div>
-                                            <p className="text-slate-700 dark:text-gray-200 text-lg leading-relaxed">{step}</p>
-                                        </div>
-                                    ))}
-                                </div>
-                                <div className="mt-12 flex justify-center">
-                                    <button 
-                                        onClick={() => setActiveTab('simulation')}
-                                        className="px-8 py-4 rounded-full bg-slate-900 dark:bg-white/10 hover:bg-slate-800 dark:hover:bg-white/20 text-white font-medium flex items-center gap-2 transition-colors"
-                                    >
-                                        Next: Start Simulation <Play size={16} fill="currentColor" />
-                                    </button>
-                                </div>
-                            </div>
-                        </MotionDiv>
-                    )}
-
-                    {/* SIMULATION */}
-                    {activeTab === 'simulation' && (
-                        <MotionDiv 
-                            key="simulation"
-                            initial={{opacity: 0}} animate={{opacity: 1}} exit={{opacity: 0}}
-                            className="absolute inset-0 flex flex-col"
-                        >
-                            <div className="flex-1 relative">
-                                <SimulationStage 
-                                    subjectId={subject.id} 
-                                    labId={lab.id} 
-                                    hex={subject.hex} 
-                                    isActive={activeTab === 'simulation'} 
-                                />
-                            </div>
-                        </MotionDiv>
-                    )}
-
-                     {/* APPLICATIONS */}
-                    {activeTab === 'applications' && (
-                        <MotionDiv 
-                            key="applications"
-                            initial={{opacity: 0, y: 10}} animate={{opacity: 1, y: 0}} exit={{opacity: 0, y: -10}}
-                            className="absolute inset-0 overflow-y-auto p-6 md:p-10 custom-scrollbar"
-                        >
-                            <div className="max-w-3xl mx-auto">
-                                <h2 className="text-3xl font-display font-bold mb-8 text-slate-900 dark:text-white flex items-center gap-3">
-                                    <Globe className="text-blue-500 dark:text-blue-400" size={32}/> Real-World Applications
-                                </h2>
-                                {lab.content?.realWorldApplications ? (
-                                    <div className="grid gap-6">
-                                        {lab.content.realWorldApplications.map((app, index) => (
-                                            <div key={index} className="bg-slate-100 dark:bg-white/5 p-6 rounded-2xl border border-slate-200 dark:border-white/10 hover:bg-slate-200 dark:hover:bg-white/10 transition-all flex gap-4 items-start">
-                                                <div className="mt-1 w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center flex-shrink-0 text-blue-600 dark:text-blue-400 font-bold">
-                                                    {index + 1}
-                                                </div>
-                                                <p className="text-slate-700 dark:text-gray-200 text-lg leading-relaxed">{app}</p>
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <div className="text-center p-12 bg-slate-100 dark:bg-white/5 rounded-2xl border border-slate-200 dark:border-white/10">
-                                        <p className="text-slate-500 dark:text-gray-400">Content coming soon...</p>
-                                    </div>
-                                )}
-                            </div>
-                        </MotionDiv>
-                    )}
-
-
-                    {/* VIVA */}
-                    {activeTab === 'viva' && (
-                        <MotionDiv 
-                            key="viva"
-                            initial={{opacity: 0, y: 10}} animate={{opacity: 1, y: 0}}
-                            className="absolute inset-0 overflow-y-auto p-6 md:p-10 custom-scrollbar"
-                        >
-                            <div className="max-w-3xl mx-auto">
-                                <h2 className="text-3xl font-display font-bold mb-8 text-slate-900 dark:text-white">Viva Voce</h2>
-                                <div className="space-y-6">
-                                    {lab.content?.vivaQuestions?.map((q, i) => (
-                                        <div key={i} className="bg-slate-100 dark:bg-white/5 p-6 rounded-xl border border-slate-200 dark:border-white/10">
-                                            <h3 className="text-lg font-semibold text-blue-600 dark:text-blue-300 mb-2">Q{i+1}: {q.question}</h3>
-                                            <div className="mt-2 text-slate-600 dark:text-gray-400 text-sm italic border-l-2 border-slate-400 dark:border-gray-600 pl-3">
-                                                Ans: {q.answer}
-                                            </div>
-                                        </div>
-                                    )) || <p className="text-slate-500 dark:text-gray-500">No viva questions available.</p>}
-                                </div>
-                            </div>
-                        </MotionDiv>
-                    )}
-
-                    {/* ASSIGNMENT */}
-                    {activeTab === 'assignment' && (
-                        <MotionDiv 
-                            key="assignment"
-                            initial={{opacity: 0, y: 10}} animate={{opacity: 1, y: 0}}
-                            className="absolute inset-0 overflow-y-auto p-6 md:p-10 custom-scrollbar"
-                        >
-                            <div className="max-w-4xl mx-auto pb-12">
-                                <h2 className="text-3xl font-display font-bold mb-8 text-slate-900 dark:text-white">Lab Assignment</h2>
-                                
-                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                                    {/* Questions Column */}
-                                    <div className="lg:col-span-2 space-y-6">
-                                        {lab.content?.assignments && lab.content.assignments.length > 0 ? (
-                                            lab.content.assignments.map((assign, i) => (
-                                                <div key={assign.id} className="bg-slate-100 dark:bg-white/5 p-6 rounded-xl border border-slate-200 dark:border-white/10 hover:shadow-md transition-shadow">
-                                                    <div className="flex justify-between items-start mb-3">
-                                                        <span className="text-sm font-bold text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/30 px-2 py-1 rounded">Question {i+1}</span>
-                                                        <span className="text-xs font-semibold text-slate-500 dark:text-gray-400">{assign.marks} Marks</span>
-                                                    </div>
-                                                    <p className="text-slate-800 dark:text-gray-200 leading-relaxed font-medium">{assign.question}</p>
-                                                </div>
-                                            ))
-                                        ) : (
-                                            <div className="bg-slate-100 dark:bg-white/5 p-8 rounded-xl border border-slate-200 dark:border-white/10 text-center">
-                                                <p className="text-slate-500 dark:text-gray-400">No assignments posted for this module yet.</p>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Submission & Notes Column */}
-                                    <div className="space-y-6">
-                                        <div className="bg-blue-50 dark:bg-blue-900/10 p-6 rounded-xl border border-blue-200 dark:border-blue-500/20">
-                                            <h3 className="font-bold text-blue-700 dark:text-blue-300 mb-2 flex items-center gap-2">
-                                                <AlertTriangle size={18}/> Important Instructions
-                                            </h3>
-                                            <ul className="text-sm text-blue-900 dark:text-blue-200 space-y-2 list-disc list-inside">
-                                                <li>Show all working for calculation problems.</li>
-                                                <li>Diagrams must be labeled clearly.</li>
-                                                <li>Submit your work in PDF format only.</li>
-                                                <li>Late submissions will incur a penalty.</li>
-                                            </ul>
-                                        </div>
-
-                                        <div className="bg-white dark:bg-white/5 p-6 rounded-xl border border-slate-200 dark:border-white/10 shadow-sm">
-                                            <h3 className="font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-                                                <Upload size={18}/> Submit Work
-                                            </h3>
-                                            <div className="border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-lg p-6 text-center cursor-pointer hover:bg-slate-50 dark:hover:bg-white/5 transition-colors relative">
-                                                <input 
-                                                    type="file" 
-                                                    accept=".pdf,.doc,.docx" 
-                                                    onChange={handleFileUpload} 
-                                                    className="absolute inset-0 opacity-0 cursor-pointer"
-                                                />
-                                                {submissionFile ? (
-                                                    <div className="text-green-600 dark:text-green-400 font-medium flex flex-col items-center gap-2">
-                                                        <CheckCircle size={24}/>
-                                                        <span className="text-sm truncate max-w-full">{submissionFile.name}</span>
-                                                    </div>
-                                                ) : (
-                                                    <div className="text-slate-500 dark:text-gray-400 flex flex-col items-center gap-2">
-                                                        <Upload size={24}/>
-                                                        <span className="text-xs">Click to upload PDF</span>
-                                                    </div>
-                                                )}
-                                            </div>
-                                            <button 
-                                                disabled={!submissionFile}
-                                                className="w-full mt-4 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-300 disabled:dark:bg-slate-700 text-white font-bold py-2 rounded-lg transition-colors"
-                                                onClick={() => {alert("Assignment Submitted Successfully!"); setSubmissionFile(null);}}
-                                            >
-                                                Submit Assignment
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </MotionDiv>
-                    )}
-
-                    {/* QUIZ */}
-                    {activeTab === 'quiz' && (
-                        <MotionDiv 
-                            key="quiz"
-                            initial={{opacity: 0, y: 10}} animate={{opacity: 1, y: 0}}
-                            className="absolute inset-0 overflow-y-auto p-6 md:p-10 custom-scrollbar"
-                        >
-                            <div className="max-w-3xl mx-auto">
-                                <h2 className="text-3xl font-display font-bold mb-8 text-slate-900 dark:text-white">Post-Lab Quiz</h2>
-                                {lab.content?.quizQuestions ? (
-                                    <div className="space-y-8">
-                                        {lab.content.quizQuestions.map((q, i) => (
-                                            <div key={q.id} className="bg-slate-100 dark:bg-white/5 p-6 rounded-xl border border-slate-200 dark:border-white/10">
-                                                <p className="text-lg font-medium text-slate-900 dark:text-white mb-4">{i+1}. {q.question}</p>
-                                                <div className="grid grid-cols-1 gap-3">
-                                                    {q.options.map((opt, optIdx) => (
-                                                        <button
-                                                            key={optIdx}
-                                                            onClick={() => !showQuizResult && setQuizAnswers({...quizAnswers, [q.id]: optIdx})}
-                                                            className={`text-left p-3 rounded-lg transition-all border ${
-                                                                showQuizResult 
-                                                                    ? optIdx === q.correctIndex 
-                                                                        ? 'bg-green-100 dark:bg-green-500/20 border-green-500 text-green-700 dark:text-green-300'
-                                                                        : quizAnswers[q.id] === optIdx
-                                                                            ? 'bg-red-100 dark:bg-red-500/20 border-red-500 text-red-700 dark:text-red-300'
-                                                                            : 'bg-transparent border-slate-200 dark:border-white/10 text-slate-500 dark:text-gray-500'
-                                                                    : quizAnswers[q.id] === optIdx 
-                                                                        ? 'bg-blue-600 text-white border-blue-500' 
-                                                                        : 'bg-white dark:bg-white/5 text-slate-700 dark:text-gray-300 border-slate-200 dark:border-white/5 hover:bg-slate-50 dark:hover:bg-white/10'
-                                                            }`}
-                                                        >
-                                                            {opt}
-                                                        </button>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        ))}
-                                        {!showQuizResult ? (
-                                            <button onClick={handleQuizSubmit} className="px-8 py-3 bg-green-600 hover:bg-green-500 text-white font-bold rounded-lg shadow-lg">
-                                                Submit Quiz
-                                            </button>
-                                        ) : (
-                                            <div className="p-6 bg-green-100 dark:bg-green-900/20 border border-green-500/30 rounded-xl text-center">
-                                                <p className="text-2xl font-bold text-green-600 dark:text-green-400 mb-2">Quiz Completed!</p>
-                                                <button onClick={() => {setShowQuizResult(false); setQuizAnswers({})}} className="text-sm underline text-slate-500 dark:text-gray-400">Retake</button>
-                                            </div>
-                                        )}
-                                    </div>
-                                ) : (
-                                    <p className="text-slate-500 dark:text-gray-500">No quiz available for this lab.</p>
-                                )}
-                            </div>
-                        </MotionDiv>
-                    )}
-
-                    {/* OBSERVATION */}
-                    {activeTab === 'observation' && (
-                        <MotionDiv 
-                            key="observation"
-                            initial={{opacity: 0, y: 10}} animate={{opacity: 1, y: 0}}
-                            className="absolute inset-0 overflow-y-auto p-6 md:p-10 custom-scrollbar"
-                        >
-                             <div className="max-w-5xl mx-auto pb-12">
-                                <div className="flex justify-between items-center mb-6">
-                                    <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Observations</h2>
-                                    <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold shadow-lg shadow-blue-900/20">
-                                        <Save size={18}/> Export Report
-                                    </button>
-                                </div>
-                                
-                                {lab.content?.observationTable ? (
-                                    <div className="border border-slate-200 dark:border-white/10 rounded-xl overflow-hidden">
-                                        <table className="w-full text-left">
-                                            <thead className="bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-gray-400 uppercase text-xs font-bold">
-                                                <tr>
-                                                    <th className="p-4 border-b border-slate-200 dark:border-white/10 w-16">#</th>
-                                                    {lab.content.observationTable.columns.map((col, i) => (
-                                                        <th key={i} className="p-4 border-b border-slate-200 dark:border-white/10">{col}</th>
-                                                    ))}
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-slate-200 dark:divide-white/5 text-slate-700 dark:text-gray-300">
-                                                {Array.from({ length: lab.content.observationTable.rows || 5 }).map((_, r) => (
-                                                    <tr key={r} className="hover:bg-slate-50 dark:hover:bg-white/5">
-                                                        <td className="p-4 font-mono text-slate-500 dark:text-gray-500">{r + 1}</td>
-                                                        {lab.content!.observationTable!.columns.map((col, c) => (
-                                                            <td key={c} className="p-4">
-                                                                <input className="bg-transparent border border-slate-300 dark:border-white/20 rounded px-2 py-1 w-full focus:border-blue-500 focus:outline-none text-sm text-slate-900 dark:text-white" placeholder="..." />
-                                                            </td>
-                                                        ))}
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                ) : (
-                                    <div className="text-center p-16 border border-slate-200 dark:border-white/10 rounded-xl bg-slate-50 dark:bg-white/5 text-slate-400 dark:text-gray-400 flex flex-col items-center">
-                                         <FileText size={48} className="mb-4 opacity-50" />
-                                         <h3 className="text-lg font-medium text-slate-900 dark:text-white">No Structured Table</h3>
-                                         <p className="max-w-md mt-2 text-sm">This simulation does not require a standard observation table. Please record your qualitative findings in your notebook.</p>
-                                    </div>
-                                )}
-                            </div>
-                        </MotionDiv>
-                    )}
-                </AnimatePresence>
-            </div>
-        </div>
-      </div>
+        <section aria-labelledby="upload-h" className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+          <h2 id="upload-h" className="text-base font-semibold text-ink">
+            Hand in your work
+          </h2>
+          <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line-strong px-3 py-4 text-center hover:bg-sunken focus-within:outline-2 focus-within:outline-focus">
+            <FileUp size={20} aria-hidden="true" className="text-muted" />
+            <span className="text-sm font-medium text-ink">{file ? file.name : 'Choose a PDF or Word file'}</span>
+            {file && <span className="reading text-xs text-muted">{(file.size / 1024).toFixed(0)} KB</span>}
+            <input type="file" accept=".pdf,.doc,.docx" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          </label>
+          <Button variant="primary" disabled aria-describedby="upload-note">
+            Submit assignment
+          </Button>
+          <Notice tone="info">
+            <span id="upload-note">
+              Online submission is not connected yet, so nothing is sent from here. Download your observations and give your work to your teacher.
+            </span>
+          </Notice>
+        </section>
+      </aside>
     </div>
   );
 };
