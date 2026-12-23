@@ -1,185 +1,144 @@
-
-import React, { useState, useEffect } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, Atom, LogIn, LogOut, User } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { LogIn, LogOut, Menu, Moon, Sun, User, X } from 'lucide-react';
 import { NAV_ITEMS } from '../constants';
 import { auth, onAuthStateChanged, signOut } from '../services/firebase';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useTheme } from '../lib/theme';
+import { cx } from '../lib/cx';
+import { IconButton } from './ui';
 
-// Fix for Framer Motion types
-const MotionSpan = motion.span as any;
+/** Burette-and-flask mark, drawn in the current text colour. */
+const LogoMark: React.FC = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M9 2.5h6M10 2.5v6.2L4.6 18.4A2 2 0 0 0 6.4 21.5h11.2a2 2 0 0 0 1.8-3.1L14 8.7V2.5" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    <path d="M7.2 15.5h9.6" stroke="var(--accent)" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+);
 
-const TITLES = [
-  { text: "Vijnana Lab", lang: "en", sub: "Experience Science" },
-  { text: "विज्ञान लैब", lang: "hi", sub: "विज्ञान का अनुभव करें" },
-  { text: "ವಿಜ್ಞಾನ ಲ್ಯಾಬ್", lang: "kn", sub: "ವಿಜ್ಞಾನವನ್ನು ಅನುಭವಿಸಿ" }
-];
+// The landing page lives at "/".
+const ITEMS = NAV_ITEMS.map((i) => (i.path === '/home' ? { ...i, path: '/' } : i));
 
 const Navbar: React.FC = () => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [open, setOpen] = useState(false);
   const [user, setUser] = useState<any>(null);
-  const [titleIndex, setTitleIndex] = useState(0);
+  const { theme, toggle } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
 
-  const isActive = (path: string) => location.pathname === path;
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-        setUser(currentUser);
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // Title Rotation Logic
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setTitleIndex((prev) => (prev + 1) % TITLES.length);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, []);
+  useEffect(() => onAuthStateChanged(auth, (u) => setUser(u)), []);
+  useEffect(() => setOpen(false), [location.pathname]);
 
   const handleLogout = async () => {
-      try {
-          await signOut(auth);
-          navigate('/login');
-      } catch (error) {
-          console.error("Logout Error:", error);
-      }
+    try {
+      await signOut(auth);
+      navigate('/login');
+    } catch (error) {
+      console.error('Logout Error:', error);
+    }
   };
-  
+
+  const linkCls = ({ isActive }: { isActive: boolean }) =>
+    cx(
+      'relative inline-flex min-h-11 items-center px-3 text-sm font-medium transition-colors duration-150',
+      isActive
+        ? "text-ink after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-primary after:content-['']"
+        : 'text-muted hover:text-ink'
+    );
+
   return (
-    <nav className="fixed top-0 left-0 right-0 z-40 glass-nav h-20 px-6 md:px-12 flex items-center justify-between transition-colors duration-300">
-      {/* Logo */}
-      <Link to="/home" className="flex items-center gap-3 group min-w-[200px]">
-        <div className="relative">
-          <div className="absolute inset-0 bg-blue-500 blur-lg opacity-50 group-hover:opacity-80 transition-opacity"></div>
-          <Atom className="w-10 h-10 text-blue-600 dark:text-blue-400 relative z-10 transition-colors group-hover:rotate-180 duration-1000 ease-in-out" />
-        </div>
-        <div className="flex flex-col justify-center">
-            <AnimatePresence mode="wait">
-                <MotionSpan 
-                    key={titleIndex}
-                    initial={{ y: 10, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    exit={{ y: -10, opacity: 0 }}
-                    transition={{ duration: 0.5 }}
-                    className="text-xl md:text-2xl font-display font-bold text-slate-900 dark:text-white tracking-tight leading-none"
-                >
-                    {TITLES[titleIndex].text.split(' ')[0]} <span className="text-blue-600 dark:text-blue-400">{TITLES[titleIndex].text.split(' ')[1]}</span>
-                </MotionSpan>
-            </AnimatePresence>
-        </div>
-      </Link>
+    <header className="sticky top-0 z-40 h-14 border-b border-line bg-surface">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2">
+        Skip to content
+      </a>
+      <div className="flex h-full items-center justify-between gap-4 px-4 sm:px-6">
+        <Link to="/" className="-ml-1 inline-flex min-h-11 items-center gap-2 rounded-md px-1 text-ink">
+          <LogoMark />
+          <span className="text-lg font-semibold tracking-tight">Vijnana Lab</span>
+        </Link>
 
-      {/* Desktop Menu */}
-      <div className="hidden md:flex items-center gap-8">
-        {NAV_ITEMS.map((item) => (
-          <Link
-            key={item.path}
-            to={item.path}
-            className={`relative text-sm font-medium transition-colors duration-300 ${
-              isActive(item.path) 
-                ? 'text-slate-900 dark:text-white' 
-                : 'text-slate-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-300'
-            }`}
-          >
-            {item.label}
-            {isActive(item.path) && (
-              <span className="absolute -bottom-1 left-0 w-full h-0.5 bg-blue-600 dark:bg-blue-400 shadow-[0_0_8px_rgba(37,99,235,0.8)] rounded-full" />
-            )}
-          </Link>
-        ))}
-      </div>
+        <nav aria-label="Main" className="hidden flex-1 md:block">
+          <ul className="flex items-center gap-1">
+            {ITEMS.filter((i) => i.path !== '/').map((item) => (
+              <li key={item.path}>
+                <NavLink to={item.path} className={linkCls}>
+                  {item.label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
-      {/* Auth Button */}
-      <div className="hidden md:flex items-center">
-         {user ? (
-             <div className="flex items-center gap-3">
-                 <Link to="/profile" className="group flex items-center gap-2 px-3 py-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-all">
-                    {user.photoURL && user.photoURL.startsWith('http') ? (
-                        <img src={user.photoURL} alt="Profile" className="w-8 h-8 rounded-full object-cover border border-white/20" />
-                    ) : (
-                        <div className={`w-8 h-8 rounded-full ${user.photoURL || 'bg-blue-500'} flex items-center justify-center text-white text-xs font-bold`}>
-                            {user.displayName ? user.displayName.charAt(0).toUpperCase() : <User size={14}/>}
-                        </div>
-                    )}
-                    <span className="text-sm text-slate-600 dark:text-gray-400 hidden lg:inline group-hover:text-blue-500 transition-colors">
-                        {user.displayName?.split(' ')[0] || 'Profile'}
-                    </span>
-                 </Link>
-                 
-                 <button 
-                    onClick={handleLogout}
-                    className="px-4 py-2 rounded-full bg-black/5 dark:bg-white/5 hover:bg-red-500/10 border border-black/10 dark:border-white/10 hover:border-red-500/50 text-sm font-bold text-slate-700 dark:text-white hover:text-red-600 dark:hover:text-red-400 transition-all flex items-center gap-2"
-                    title="Log Out"
-                 >
-                    <LogOut size={16} />
-                 </button>
-             </div>
-         ) : (
-             <Link to="/login">
-                <button 
-                    className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-blue-600 hover:bg-blue-500 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:shadow-blue-600/40 transition-all hover:-translate-y-0.5"
-                >
-                    <LogIn size={16} /> Log In
-                </button>
-             </Link>
-         )}
-      </div>
+        <div className="flex items-center gap-1">
+          <IconButton label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggle}>
+            {theme === 'dark' ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
+          </IconButton>
 
-      {/* Mobile Toggle */}
-      <button 
-        className="md:hidden text-slate-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white transition-colors"
-        onClick={() => setIsOpen(!isOpen)}
-      >
-        {isOpen ? <X size={28} /> : <Menu size={28} />}
-      </button>
-
-      {/* Mobile Menu */}
-      {isOpen && (
-        <div className="absolute top-20 left-0 w-full glass-nav border-t border-gray-200 dark:border-white/10 flex flex-col p-6 gap-4 md:hidden animate-fade-in-down h-[calc(100vh-5rem)] overflow-y-auto bg-slate-50 dark:bg-[#0f172a] transition-colors">
-          {NAV_ITEMS.map((item) => (
-            <Link
-              key={item.path}
-              to={item.path}
-              onClick={() => setIsOpen(false)}
-              className={`text-lg font-medium ${
-                isActive(item.path) ? 'text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-gray-300'
-              }`}
-            >
-              {item.label}
-            </Link>
-          ))}
-          <hr className="border-gray-200 dark:border-white/10 my-2" />
-          {user ? (
+          <div className="hidden items-center gap-1 md:flex">
+            {user ? (
               <>
-                <Link 
-                    to="/profile"
-                    onClick={() => setIsOpen(false)}
-                    className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-white/5 border border-white/10 text-slate-700 dark:text-white font-bold"
-                >
-                    <User size={18} /> My Profile
+                <Link to="/profile" className="inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm text-ink hover:bg-sunken">
+                  <span className="inline-flex size-7 items-center justify-center rounded-full border border-line-strong text-xs font-semibold">
+                    {user.displayName ? user.displayName.charAt(0).toUpperCase() : <User size={14} aria-hidden="true" />}
+                  </span>
+                  <span className="hidden lg:inline">{user.displayName?.split(' ')[0] || 'Profile'}</span>
                 </Link>
-                <button 
-                    onClick={() => { handleLogout(); setIsOpen(false); }}
-                    className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-red-600/10 dark:bg-red-600/20 text-red-600 dark:text-red-400 font-bold border border-red-500/30"
-                >
-                    <LogOut size={18} /> Log Out
-                </button>
+                <IconButton label="Log out" onClick={handleLogout}>
+                  <LogOut size={20} aria-hidden="true" />
+                </IconButton>
               </>
-          ) : (
-              <Link 
-                to="/login" 
-                onClick={() => setIsOpen(false)}
-                className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-blue-600 text-white font-bold"
+            ) : (
+              <Link
+                to="/login"
+                className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line-strong px-3 text-sm font-medium text-ink hover:bg-sunken"
               >
-                <LogIn size={18} /> Log In
+                <LogIn size={16} aria-hidden="true" />
+                Log in
               </Link>
-          )}
+            )}
+          </div>
+
+          <IconButton label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} aria-controls="mobile-nav" className="md:hidden" onClick={() => setOpen((o) => !o)}>
+            {open ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
+          </IconButton>
         </div>
+      </div>
+
+      {open && (
+        <nav id="mobile-nav" aria-label="Main" className="border-b border-line bg-surface px-4 pb-4 md:hidden">
+          <ul className="flex flex-col">
+            {ITEMS.map((item) => (
+              <li key={item.path}>
+                <NavLink
+                  to={item.path}
+                  end={item.path === '/'}
+                  className={({ isActive }) =>
+                    cx('flex min-h-12 items-center border-b border-line text-base', isActive ? 'font-semibold text-ink' : 'text-muted')
+                  }
+                >
+                  {item.label}
+                </NavLink>
+              </li>
+            ))}
+            <li className="pt-3">
+              {user ? (
+                <div className="flex gap-2">
+                  <Link to="/profile" className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-line-strong text-ink">
+                    Profile
+                  </Link>
+                  <button type="button" onClick={handleLogout} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-line-strong text-ink">
+                    Log out
+                  </button>
+                </div>
+              ) : (
+                <Link to="/login" className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-line-strong text-ink">
+                  Log in
+                </Link>
+              )}
+            </li>
+          </ul>
+        </nav>
       )}
-    </nav>
+    </header>
   );
 };
 

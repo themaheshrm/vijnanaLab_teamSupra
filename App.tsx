@@ -1,46 +1,53 @@
-
-import React from 'react';
-import { HashRouter as Router, Routes, Route, useLocation, Navigate } from 'react-router-dom';
+import React, { lazy, Suspense, useEffect } from 'react';
+import { HashRouter as Router, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
-import Home from './pages/Home';
-import Subjects from './pages/Subjects';
-import SubjectView from './pages/SubjectView';
-import LabView from './pages/LabView';
-import AITutor from './pages/AITutor';
-import About from './pages/About';
-import Contact from './pages/Contact';
-import StudentDashboard from './pages/StudentDashboard';
-import TeacherDashboard from './pages/TeacherDashboard';
-import Login from './pages/Login';
-import Profile from './pages/Profile';
+import { Skeleton, ToastProvider } from './components/ui';
 
-// ScrollToTop component to handle scroll behavior on route change
+// Each route is its own chunk.
+const Home = lazy(() => import('./pages/Home'));
+const Subjects = lazy(() => import('./pages/Subjects'));
+const SubjectView = lazy(() => import('./pages/SubjectView'));
+const LabView = lazy(() => import('./pages/LabView'));
+const AITutor = lazy(() => import('./pages/AITutor'));
+const About = lazy(() => import('./pages/About'));
+const Contact = lazy(() => import('./pages/Contact'));
+const StudentDashboard = lazy(() => import('./pages/StudentDashboard'));
+const TeacherDashboard = lazy(() => import('./pages/TeacherDashboard'));
+const Login = lazy(() => import('./pages/Login'));
+const Profile = lazy(() => import('./pages/Profile'));
+
 const ScrollToTop = () => {
-    const { pathname } = useLocation();
-    
-    React.useEffect(() => {
-        window.scrollTo(0, 0);
-    }, [pathname]);
-    
-    return null;
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
 };
+
+const PageFallback = () => (
+  <div className="flex flex-col gap-3 p-6" aria-busy="true">
+    <Skeleton className="h-8 w-64" label="Loading page" />
+    <Skeleton className="h-4 w-full max-w-xl" />
+    <Skeleton className="h-64 w-full" />
+  </div>
+);
 
 const AppContent: React.FC = () => {
   const location = useLocation();
-  // Check if it is the immersive lab view or login view to hide footer
   const isLabView = /^\/subjects\/[\w-]+\/[\w-]+$/.test(location.pathname);
-  const isLoginView = location.pathname === '/' || location.pathname === '/login';
+  const isLoginView = location.pathname === '/login';
 
   return (
-    <div className="font-sans antialiased text-slate-200 selection:bg-blue-500 selection:text-white min-h-screen flex flex-col">
+    <div className="flex min-h-screen flex-col bg-ground text-ink">
       <ScrollToTop />
       <Navbar />
-      <main className="flex-1 flex flex-col">
-        <Routes>
-            <Route path="/" element={<Navigate to="/login" replace />} />
+      <main id="main" className="flex flex-1 flex-col">
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route path="/" element={<Home />} />
             <Route path="/login" element={<Login />} />
-            <Route path="/home" element={<Home />} />
+            <Route path="/home" element={<Navigate to="/" replace />} />
             <Route path="/subjects" element={<Subjects />} />
             <Route path="/subjects/:subjectId" element={<SubjectView />} />
             <Route path="/subjects/:subjectId/:labId" element={<LabView />} />
@@ -50,9 +57,10 @@ const AppContent: React.FC = () => {
             <Route path="/student-dashboard" element={<StudentDashboard />} />
             <Route path="/teacher-dashboard" element={<TeacherDashboard />} />
             <Route path="/profile" element={<Profile />} />
-        </Routes>
+          </Routes>
+        </Suspense>
       </main>
-      {(!isLabView && !isLoginView) && <Footer />}
+      {!isLabView && !isLoginView && <Footer />}
     </div>
   );
 };
@@ -60,7 +68,9 @@ const AppContent: React.FC = () => {
 function App() {
   return (
     <Router>
-      <AppContent />
+      <ToastProvider>
+        <AppContent />
+      </ToastProvider>
     </Router>
   );
 }
