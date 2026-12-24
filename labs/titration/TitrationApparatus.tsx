@@ -44,7 +44,15 @@ export interface TitrationApparatusProps {
   canFlow: boolean;
   onOpeningChange: (o: number) => void;
   lockedReason?: string;
+  /** Times (performance.now) at which drops reached the flask's surface: each leaves a ring. */
+  ripples?: number[];
+  /** Assemble on first paint: bench, stand, burette, then the liquid. The landing page only. */
+  intro?: boolean;
+  /** A point at the burette tip, for anything that needs to know where drops leave from. */
+  tipRef?: React.Ref<SVGCircleElement>;
 }
+
+const RIPPLE_LIFE_MS = 650;
 
 export const TitrationApparatus: React.FC<TitrationApparatusProps> = (p) => {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -187,7 +195,7 @@ export const TitrationApparatus: React.FC<TitrationApparatusProps> = (p) => {
         aria-describedby={`${uid}-d`}
         viewBox={`0 0 ${vbW} ${H}`}
         preserveAspectRatio="xMidYMid meet"
-        className="block h-full w-full"
+        className={`block h-full w-full${p.intro ? ' vl-intro' : ''}`}
       >
         <title id={`${uid}-t`}>Titration apparatus</title>
         <desc id={`${uid}-d`}>{stateText}</desc>
@@ -201,23 +209,25 @@ export const TitrationApparatus: React.FC<TitrationApparatusProps> = (p) => {
         </defs>
 
         {/* Bench */}
-        <rect x={0} y={BENCH} width={vbW} height={H - BENCH} fill="var(--bench)" />
-        <line x1={0} x2={vbW} y1={BENCH} y2={BENCH} stroke="var(--line-strong)" strokeWidth={1} />
+        <rect x={0} y={BENCH} width={vbW} height={H - BENCH} fill="var(--bench)" className="vl-in-bench" />
+        <path d={`M 0 ${BENCH} H ${vbW}`} pathLength={1} stroke="var(--line-strong)" strokeWidth={1} className="vl-in-line" />
 
         <g transform={`translate(${ox} 0)`}>
           {/* Retort stand */}
-          <rect x={30} y={690} width={160} height={16} rx={3} fill="var(--metal-dark)" />
-          <rect x={96} y={18} width={8} height={672} rx={2} fill="var(--metal)" />
-          <rect x={90} y={110} width={20} height={22} rx={3} fill="var(--metal-dark)" />
-          <rect x={110} y={117} width={TUBE_L - 110 - 4} height={8} fill="var(--metal)" />
-          <rect x={TUBE_L - 7} y={108} width={TUBE_R - TUBE_L + 14} height={26} rx={4} fill="none" stroke="var(--metal-dark)" strokeWidth={4} />
+          <g className="vl-in-stand">
+            <rect x={30} y={690} width={160} height={16} rx={3} fill="var(--metal-dark)" />
+            <rect x={96} y={18} width={8} height={672} rx={2} fill="var(--metal)" />
+            <rect x={90} y={110} width={20} height={22} rx={3} fill="var(--metal-dark)" />
+            <rect x={110} y={117} width={TUBE_L - 110 - 4} height={8} fill="var(--metal)" />
+            <rect x={TUBE_L - 7} y={108} width={TUBE_R - TUBE_L + 14} height={26} rx={4} fill="none" stroke="var(--metal-dark)" strokeWidth={4} />
+          </g>
 
           {/* White tile: makes the faint pink visible */}
-          <rect x={170} y={FLASK_BOTTOM} width={260} height={BENCH - FLASK_BOTTOM} fill="var(--tile)" stroke="var(--line-strong)" strokeWidth={1} />
+          <rect x={170} y={FLASK_BOTTOM} width={260} height={BENCH - FLASK_BOTTOM} fill="var(--tile)" stroke="var(--line-strong)" strokeWidth={1} className="vl-in-bench" />
 
           {/* Burette liquid */}
           {p.level !== null && (
-            <>
+            <g className="vl-in-fill">
               <rect x={TUBE_L + 1} y={yOf(p.level)} width={TUBE_R - TUBE_L - 2} height={TUBE_BOTTOM - yOf(p.level)} fill="var(--liquid-base)" />
               <path
                 d={`M ${TUBE_L + 1} ${yOf(p.level) - 3} Q ${CX} ${yOf(p.level) + 3} ${TUBE_R - 1} ${yOf(p.level) - 3} L ${TUBE_R - 1} ${yOf(p.level) + 1} L ${TUBE_L + 1} ${yOf(p.level) + 1} Z`}
@@ -225,8 +235,9 @@ export const TitrationApparatus: React.FC<TitrationApparatusProps> = (p) => {
                 stroke="var(--glass-stroke)"
                 strokeWidth={0.8}
               />
-            </>
+            </g>
           )}
+          <g className="vl-in-burette">
           {/* Burette glass */}
           <path
             d={`M ${TUBE_L - 3} ${TUBE_TOP} L ${TUBE_L} ${TUBE_TOP + 4} L ${TUBE_L} ${TUBE_BOTTOM} M ${TUBE_R + 3} ${TUBE_TOP} L ${TUBE_R} ${TUBE_TOP + 4} L ${TUBE_R} ${TUBE_BOTTOM}`}
@@ -246,6 +257,8 @@ export const TitrationApparatus: React.FC<TitrationApparatusProps> = (p) => {
             stroke="var(--glass-stroke)"
             strokeWidth={1.4}
           />
+          </g>
+          <circle ref={p.tipRef} cx={CX} cy={TIP_END + 3} r={0.5} fill="none" aria-hidden="true" />
 
           {/* Falling drops and stream */}
           {mode === 'fast' && p.canFlow && (
@@ -261,7 +274,7 @@ export const TitrationApparatus: React.FC<TitrationApparatusProps> = (p) => {
           )}
 
           {/* Flask contents */}
-          <g clipPath={`url(#${uid}-flask)`}>
+          <g clipPath={`url(#${uid}-flask)`} className="vl-in-bench">
             {p.flaskVolume > 0 && (
               <>
                 <rect x={200} y={surfaceY} width={200} height={FLASK_BOTTOM - surfaceY} fill="var(--liquid-base)" opacity={0.7} />
@@ -269,13 +282,25 @@ export const TitrationApparatus: React.FC<TitrationApparatusProps> = (p) => {
                 {p.hasIndicator && p.flash > 0.01 && (
                   <ellipse cx={CX} cy={surfaceY + 10} rx={18 + p.flash * 40} ry={6 + p.flash * 10} fill={PINK} opacity={p.flash * 0.55} />
                 )}
+                {(p.ripples ?? []).map((r) => {
+                  const t = Math.min(1, (now - r) / RIPPLE_LIFE_MS);
+                  const rx = 5 + t * 52;
+                  return (
+                    <g key={r} opacity={(1 - t) * 0.75}>
+                      <ellipse cx={CX} cy={surfaceY + 1} rx={rx} ry={rx * 0.2} fill="none" stroke="var(--glass-stroke)" strokeWidth={1} />
+                      {t > 0.18 && <ellipse cx={CX} cy={surfaceY + 1} rx={rx * 0.55} ry={rx * 0.11} fill="none" stroke="var(--glass-stroke)" strokeWidth={0.8} />}
+                    </g>
+                  );
+                })}
                 <line x1={200} x2={400} y1={surfaceY} y2={surfaceY} stroke="var(--glass-stroke)" strokeWidth={0.8} />
               </>
             )}
           </g>
           {/* Flask glass */}
-          <path d={FLASK_PATH} fill="none" stroke="var(--glass-stroke)" strokeWidth={2} strokeLinejoin="round" />
-          <rect x={NECK_L - 4} y={NECK_TOP - 3} width={NECK_R - NECK_L + 8} height={5} rx={2} fill="none" stroke="var(--glass-stroke)" strokeWidth={1.6} />
+          <g className="vl-in-bench">
+            <path d={FLASK_PATH} fill="none" stroke="var(--glass-stroke)" strokeWidth={2} strokeLinejoin="round" />
+            <rect x={NECK_L - 4} y={NECK_TOP - 3} width={NECK_R - NECK_L + 8} height={5} rx={2} fill="none" stroke="var(--glass-stroke)" strokeWidth={1.6} />
+          </g>
 
           {/* Stopcock: drag the handle or use arrow keys. Handle across the tube = closed. */}
           <g
@@ -301,6 +326,7 @@ export const TitrationApparatus: React.FC<TitrationApparatusProps> = (p) => {
             onPointerUp={() => (dragging.current = false)}
             onPointerCancel={() => (dragging.current = false)}
             style={{ cursor: p.canFlow ? 'grab' : 'not-allowed', touchAction: 'none', outline: 'none' }}
+            className="vl-in-burette"
           >
             <circle cx={CX} cy={COCK_Y} r={46} fill="transparent" />
             {focused && <circle cx={CX} cy={COCK_Y} r={42} fill="none" stroke="var(--focus)" strokeWidth={2.5} />}
@@ -312,14 +338,16 @@ export const TitrationApparatus: React.FC<TitrationApparatusProps> = (p) => {
           </g>
 
           {/* Labels */}
+          <g className="vl-in-labels">
           {callout(TUBE_R + 1, 352, 380, 352, compact ? ['Burette', 'NaOH 0.100 M'] : ['Burette', '0.100 M NaOH'])}
           {callout(CX + 40, COCK_Y, 380, COCK_Y, compact ? ['Stopcock', mode === 'closed' ? 'Closed' : flowText] : ['Stopcock', `${mode === 'closed' ? 'Closed' : flowText}: drag or use arrow keys`])}
           {callout(370, 650, 420, 610, ['Conical flask', p.flaskVolume > 0 ? `${p.flaskVolume.toFixed(1)} mL` : 'Empty', ...(p.hasIndicator && p.flaskVolume > 0 ? ['+ phenolphthalein'] : [])])}
           {!compact && callout(100, 600, 112, 600, ['Retort stand'])}
           {callout(180, 700, 150, 724, ['White tile'], 'end')}
+          </g>
 
           {/* Meniscus magnifier */}
-          <g aria-hidden="true">
+          <g aria-hidden="true" className="vl-in-labels">
             <line x1={TUBE_R} y1={yOf(lv)} x2={IN_X} y2={inCY} stroke="var(--line-strong)" strokeDasharray="3 3" strokeWidth={1} />
             <rect x={IN_X} y={IN_Y} width={IN_W} height={IN_H} rx={6} fill="var(--surface)" stroke="var(--line-strong)" strokeWidth={1} />
             <text x={IN_X + 12} y={IN_Y + fs * 1.3} fontSize={fs} fontWeight={600} fill="var(--ink)">
