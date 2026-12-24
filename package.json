@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --no-warnings --test \"labs/**/*.test.ts\""
+    "test": "node --experimental-strip-types --no-warnings --test \"labs/**/*.test.ts\" \"pages/**/*.test.ts\""
   },
   "dependencies": {
     "@fontsource-variable/anek-devanagari": "^5.3.1",
