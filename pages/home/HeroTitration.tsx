@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Droplet, RotateCcw } from 'lucide-react';
 import { Button } from '../../components/ui';
@@ -27,7 +27,7 @@ export const LinkButton: React.FC<{ to: string; variant: 'primary' | 'accent' | 
   <Link
     to={to}
     className={cx(
-      'inline-flex min-h-12 items-center justify-center gap-2 rounded-md border px-5 text-lg font-medium whitespace-nowrap transition-colors duration-150',
+      'inline-flex min-h-12 items-center justify-center gap-2 rounded-md border px-5 text-lg font-medium whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 ease-out active:translate-y-px motion-reduce:active:translate-y-0',
       variant === 'primary' && 'border-primary bg-primary text-on-primary hover:border-primary-hover hover:bg-primary-hover',
       variant === 'accent' && 'border-accent bg-accent text-on-accent hover:border-accent-hover hover:bg-accent-hover',
       // Pink, but lighter than the flask: the flask stays the strongest colour on the page.
@@ -59,10 +59,62 @@ const GraphPaper: React.FC = () => {
   );
 };
 
-const HeroTitration: React.FC = () => {
+const INTRO_KEY = 'vl:home-intro';
+/** When the liquid has filled the burette and the first drop leaves the tip. */
+const FIRST_DROP_MS = 1100;
+
+/** True while the element is on screen and the tab is visible. */
+export function useOnScreen(ref: React.RefObject<Element | null>, margin = '0px') {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let seen = true;
+    const update = () => setOn(seen && document.visibilityState === 'visible');
+    const io = new IntersectionObserver(([e]) => {
+      seen = e.isIntersecting;
+      update();
+    }, { rootMargin: margin });
+    io.observe(el);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      io.disconnect();
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [ref, margin]);
+  return on;
+}
+
+// Memoised so the drop reaching a station further down does not redraw the titration.
+const HeroTitration = React.memo(function HeroTitration({ tipRef, figRef }: { tipRef?: React.Ref<SVGCircleElement>; figRef?: React.RefObject<HTMLElement | null> }) {
   const reduced = usePrefersReducedMotion();
-  const sim = useHeroTitration(reduced);
+  const ownFig = useRef<HTMLElement>(null);
+  const fig = figRef ?? ownFig;
+  const onScreen = useOnScreen(fig);
+  const sim = useHeroTitration(reduced, !onScreen);
   const atEndPoint = sim.phase === 'endpoint';
+
+  // Assemble once per visit. The headline and buttons never wait for it.
+  const [intro] = useState(() => {
+    if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    try {
+      return !sessionStorage.getItem(INTRO_KEY);
+    } catch {
+      return true; // storage blocked: just play it
+    }
+  });
+  const addDrop = sim.actions.addDrop;
+  useEffect(() => {
+    if (!intro) return;
+    try {
+      sessionStorage.setItem(INTRO_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+    // The first drop is a real one: 0.05 mL goes into the flask and the burette reads it.
+    const t = window.setTimeout(addDrop, FIRST_DROP_MS);
+    return () => window.clearTimeout(t);
+  }, [intro, addDrop]);
 
   const ctas = (
     <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
@@ -85,11 +137,11 @@ const HeroTitration: React.FC = () => {
     <section aria-labelledby="hero-title" className="border-b border-line">
       <div className="mx-auto grid max-w-[1360px] gap-x-12 gap-y-5 px-4 py-5 sm:px-6 lg:min-h-[calc(100svh-3.5rem)] lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:py-6">
         {/* On phones the apparatus sits between the headline and the copy; on desktop the copy is one column. */}
-        <div className="contents lg:flex lg:flex-col lg:justify-center lg:gap-10">
-          <h1 id="hero-title" className="vl-headline order-1 text-ink lg:order-none">
+        <div className="contents lg:relative lg:z-20 lg:flex lg:flex-col lg:justify-center lg:gap-10">
+          <h1 id="hero-title" className="vl-headline relative z-20 order-1 text-ink lg:order-none">
             Find the drop that turns it pink.
           </h1>
-          <div className="order-3 flex flex-col gap-6 pt-1 lg:order-none lg:pt-0">
+          <div className="relative z-20 order-3 flex flex-col gap-6 pt-1 lg:order-none lg:pt-0">
             <p className="max-w-[34rem] text-lg text-muted lg:text-xl">
               Vijnana Lab puts PU practicals in your browser. Use the apparatus, read the scales and record your own results.
             </p>
@@ -98,6 +150,7 @@ const HeroTitration: React.FC = () => {
         </div>
 
         <figure
+          ref={fig}
           aria-label="Live titration: sodium hydroxide from the burette into hydrochloric acid with phenolphthalein"
           className={cx(
             'order-2 -mx-4 flex flex-col overflow-hidden border-y border-line bg-surface lg:order-none',
@@ -120,11 +173,14 @@ const HeroTitration: React.FC = () => {
                 drops={sim.drops}
                 canFlow={sim.canFlow}
                 onOpeningChange={sim.actions.setOpening}
+                ripples={sim.ripples}
+                intro={intro}
+                tipRef={tipRef}
               />
             </div>
           </div>
 
-          <figcaption className="flex flex-col gap-3 border-t border-line px-4 py-3">
+          <figcaption className="relative z-20 flex flex-col gap-3 border-t border-line bg-surface px-4 py-3">
             <div className="flex items-center gap-5">
               <div className="flex shrink-0 flex-col gap-0.5">
                 <span className="flex items-center gap-2 text-sm text-muted">
@@ -156,6 +212,6 @@ const HeroTitration: React.FC = () => {
       </div>
     </section>
   );
-};
+});
 
 export default HeroTitration;

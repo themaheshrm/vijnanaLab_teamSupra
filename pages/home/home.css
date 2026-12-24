@@ -21,3 +21,56 @@
   letter-spacing: -0.015em;
   text-wrap: balance;
 }
+
+/*
+ * First visit only: the bench line draws in, the stand rises, the burette is lowered into its clamp,
+ * then the liquid fills it. About 1.1 s; the first drop then falls. Transform and opacity only.
+ */
+.vl-intro .vl-in-line {
+  stroke-dasharray: 1;
+  animation: vl-in-line 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.vl-intro .vl-in-bench { animation: vl-in-fade 280ms ease-out 60ms both; }
+.vl-intro .vl-in-stand {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: vl-in-rise 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 200ms both;
+}
+/* The burette has weight: it comes down into the clamp and settles a touch below, then back. */
+.vl-intro .vl-in-burette { animation: vl-in-lower 420ms cubic-bezier(0.3, 1.25, 0.45, 1) 420ms both; }
+.vl-intro .vl-in-fill {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: vl-in-rise 340ms cubic-bezier(0.3, 0.6, 0.3, 1) 760ms both;
+}
+.vl-intro .vl-in-labels { animation: vl-in-fade 260ms ease-out 900ms both; }
+
+@keyframes vl-in-line { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes vl-in-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes vl-in-rise { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes vl-in-lower {
+  from { transform: translateY(-44px); opacity: 0; }
+  40% { opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vl-intro * { animation: none !important; }
+}
+
+/* Section 2: current as dots along each lead; the fuse cartridge flashes once as it melts. */
+.vl-flow { animation: vl-flow linear infinite; }
+.vl-paused .vl-flow { animation-play-state: paused; }
+@keyframes vl-flow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -16; } }
+.vl-fuse-flash { opacity: 0; animation: vl-fuse-flash 260ms ease-out both; }
+@keyframes vl-fuse-flash { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .vl-flow, .vl-fuse-flash { animation: none; }
+}
+
+/* Section 3: the jaw slides shut and slows into contact with the ball (no overshoot: the ball stops it). */
+.vl-jaw { transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .vl-jaw { transition: none; }
+}

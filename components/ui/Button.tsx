@@ -44,7 +44,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       aria-busy={loading || undefined}
       className={cx(
         'inline-flex items-center justify-center rounded-md border font-medium select-none whitespace-nowrap',
-        'transition-colors duration-150 ease-out',
+        // Presses down 1 px; colour and press both answer within 150 ms.
+        'transition-[color,background-color,border-color,transform] duration-150 ease-out active:translate-y-px motion-reduce:active:translate-y-0',
         'disabled:opacity-50 disabled:pointer-events-none',
         variants[variant],
         sizes[size],
