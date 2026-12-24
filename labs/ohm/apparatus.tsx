@@ -338,28 +338,15 @@ const polar = (deg: number, r: number) => {
 
 const fmtNum = (v: number) => (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : v.toFixed(1));
 
-/**
- * Moving-coil meter dial. `needle` is where the needle points (scale units); `reflection` draws
- * its image in the mirror strip, offset by parallax, when the meter is seen up close.
- */
-export const Dial: React.FC<{ m: MeterSpec; needle: number; letter: 'A' | 'V'; fs: number; reflection?: number | null; detail?: boolean }> = ({
-  m,
-  needle,
-  letter,
-  fs,
-  reflection = null,
-  detail = false,
-}) => {
-  const clipId = useId().replace(/:/g, '');
-  const arc = (r: number) => {
-    const a = polar(-DIAL.sweep - 3, r);
-    const b = polar(DIAL.sweep + 3, r);
-    return `M ${a.x} ${a.y} A ${r} ${r} 0 0 1 ${b.x} ${b.y}`;
-  };
+const arc = (r: number) => {
+  const a = polar(-DIAL.sweep - 3, r);
+  const b = polar(DIAL.sweep + 3, r);
+  return `M ${a.x} ${a.y} A ${r} ${r} 0 0 1 ${b.x} ${b.y}`;
+};
+
+/** The printed face of a dial: divisions, numbers, mirror strip. It never changes while the needle swings. */
+const DialFace = React.memo(function DialFace({ m, letter, fs, detail }: { m: MeterSpec; letter: 'A' | 'V'; fs: number; detail: boolean }) {
   const numFs = detail ? 10 : Math.min(12, fs * 0.62);
-  const nAng = needleAngle(needle, m);
-  const tip = polar(nAng, DIAL.rTick + 10);
-  const tail = polar(nAng + 180, 12);
   return (
     <g>
       <rect x={-80} y={-72} width={160} height={114} rx={6} fill={MAT.dial} stroke="#6e6a5f" {...LINE} />
@@ -392,6 +379,29 @@ export const Dial: React.FC<{ m: MeterSpec; needle: number; letter: 'A' | 'V'; f
           {`0–${m.full} ${m.unit}`}
         </text>
       )}
+    </g>
+  );
+});
+
+/**
+ * Moving-coil meter dial. `needle` is where the needle points (scale units); `reflection` draws
+ * its image in the mirror strip, offset by parallax, when the meter is seen up close.
+ */
+export const Dial: React.FC<{ m: MeterSpec; needle: number; letter: 'A' | 'V'; fs: number; reflection?: number | null; detail?: boolean }> = ({
+  m,
+  needle,
+  letter,
+  fs,
+  reflection = null,
+  detail = false,
+}) => {
+  const clipId = useId().replace(/:/g, '');
+  const nAng = needleAngle(needle, m);
+  const tip = polar(nAng, DIAL.rTick + 10);
+  const tail = polar(nAng + 180, 12);
+  return (
+    <g>
+      <DialFace m={m} letter={letter} fs={fs} detail={detail} />
       {/* Reflection of the needle in the mirror strip, seen only where the mirror is */}
       {reflection !== null && (
         <g>
