@@ -1,0 +1,392 @@
+/*
+ * Vijnana Lab design tokens.
+ * Raw values live in :root (light) and .dark (dark). Tailwind utilities read them
+ * through @theme inline, so `bg-surface`, `text-muted`, `border-line` switch with the theme.
+ * Contrast (WCAG): every text pair below is >= 4.5:1, every control border >= 3:1.
+ */
+@import 'tailwindcss';
+
+@import '@fontsource-variable/anek-latin';
+@import '@fontsource-variable/anek-kannada';
+@import '@fontsource-variable/anek-devanagari';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource/ibm-plex-mono/600.css';
+
+@import './legacy.css';
+
+/* Class-based dark mode (html.dark), kept for the pages not yet redesigned. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+
+  --ground: #f3f6f5;
+  --surface: #ffffff;
+  --sunken: #e8eeec;          /* wells, table headers, track backgrounds */
+  --ink: #13211d;             /* 15.3:1 on ground */
+  --muted: #5a6b66;           /* 5.2:1 on ground, 4.8:1 on sunken */
+  --line: #d3dcd9;            /* dividers, decorative */
+  --line-strong: #74857f;     /* control borders, 3.6:1 on ground */
+
+  --primary: #0f4a3c;         /* deep bench green, 10.2:1 with white */
+  --primary-hover: #0b3a2f;
+  --on-primary: #ffffff;
+  --primary-soft: #e3eeea;
+
+  /* Phenolphthalein pink. Only: the live reading, the main action, the current step. */
+  --accent: #d0206b;          /* 5.1:1 with white */
+  --accent-hover: #b01a5a;
+  --on-accent: #ffffff;
+  --accent-soft: #fbe8f0;
+  --accent-ink: #a3164f;      /* accent text on accent-soft, 6.4:1 */
+
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --warning: #8a5a00;
+  --warning-soft: #fdf3dc;
+  --success: #1d6b4f;
+  --success-soft: #e3f1ea;
+
+  --focus: #1c5fd4;           /* focus ring, distinct from primary and accent */
+
+  /* Subject markers: small dots, rules and labels only. */
+  --subject-physics: #2c6db0;
+  --subject-chemistry: #b45309;
+  --subject-biology: #4d7c0f;
+  --subject-math: #6d4fc2;
+  --subject-cs: #5b6b7a;
+
+  /* Apparatus palette (SVG). Glass and liquids are drawn, not themed per se, */
+  /* but the bench they sit on follows the theme. */
+  --glass-stroke: #5f7670;
+  --glass-fill: #f7fbfa;
+  --glass-hl: rgba(255, 255, 255, 0.45);  /* lit side of glass and metal: light from the upper left */
+  --glass-sh: rgba(0, 0, 0, 0.08);
+  --liquid-base: #dfe9f2;     /* NaOH, colourless: a faint blue so it is visible */
+  --metal: #8c9a96;
+  --metal-dark: #56635f;
+  --bench: #e2e8e5;
+  --tile: #ffffff;
+  --scale-ink: #13211d;
+  --phenol: #d0206b;          /* phenolphthalein pink form, drawn in the flask */
+  --phenol-gain: 0.72;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Dark theme is its own palette: a green-black bench, not an inverted light theme. */
+  --ground: #0d1412;
+  --surface: #141d1a;
+  --sunken: #1b2622;
+  --ink: #e3ece9;             /* 15.5:1 on ground */
+  --muted: #9aada7;           /* 7.3:1 on surface */
+  --line: #26332f;
+  --line-strong: #5e7570;     /* 3.5:1 on surface */
+
+  --primary: #4db892;         /* lifted green, used as fill with dark text */
+  --primary-hover: #63c8a3;
+  --on-primary: #06120e;      /* 7.8:1 */
+  --primary-soft: #183229;
+
+  --accent: #f2589a;          /* lifted pink, 5.4:1 on surface */
+  --accent-hover: #f67aae;
+  --on-accent: #1a0410;       /* 6.2:1 */
+  --accent-soft: #2a1420;
+  --accent-ink: #f7a3c6;
+
+  --danger: #f07a6e;
+  --danger-soft: #2d1614;
+  --warning: #e2b553;
+  --warning-soft: #2a2213;
+  --success: #6fd0a8;
+  --success-soft: #132a21;
+
+  --focus: #7fb0ff;
+
+  --subject-physics: #79aee8;
+  --subject-chemistry: #f0a35e;
+  --subject-biology: #9ccc5a;
+  --subject-math: #ac97f0;
+  --subject-cs: #a3b2bf;
+
+  --glass-stroke: #8fa7a0;
+  --glass-fill: #17221f;
+  --glass-hl: rgba(255, 255, 255, 0.12);
+  --glass-sh: rgba(0, 0, 0, 0.25);
+  --liquid-base: #33495a;
+  --metal: #6f7d79;
+  --metal-dark: #a4b1ad;
+  --bench: #1a2421;
+  --tile: #c9d3cf;            /* the tile stays light: it is how you see pink */
+  --scale-ink: #e3ece9;
+  --phenol: #ff86bd;          /* lifted so faint pink reads as pink on a dark bench */
+  --phenol-gain: 0.95;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-focus: var(--focus);
+  --color-physics: var(--subject-physics);
+  --color-chemistry: var(--subject-chemistry);
+  --color-biology: var(--subject-biology);
+  --color-math: var(--subject-math);
+  --color-cs: var(--subject-cs);
+
+  --font-sans: 'Anek Latin Variable', 'Anek Kannada Variable', 'Anek Devanagari Variable', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+@theme {
+  /* Radius 4-8px only. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  /* Type scale (rem). Line heights are generous so Kannada and Devanagari don't clip. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.55;
+  --text-base: 1rem;
+  --text-base--line-height: 1.6;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.5;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.4;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.3;
+
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+  /* Indic scripts have tall ascenders and deep descenders. */
+  :lang(kn),
+  :lang(hi) {
+    line-height: 1.75;
+  }
+  ::selection {
+    background: var(--primary-soft);
+    color: var(--ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  /* SVG focus (apparatus controls) */
+  svg :focus-visible {
+    outline: none;
+  }
+  button,
+  [role='button'],
+  select,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+  }
+  .reading {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums slashed-zero;
+    font-feature-settings: 'tnum' 1, 'zero' 1;
+  }
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Range slider: native input, styled. Keeps full keyboard and screen-reader support. */
+.vl-range {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 44px;
+  background: transparent;
+  cursor: pointer;
+}
+.vl-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.vl-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--primary) var(--fill, 0%), var(--sunken) var(--fill, 0%));
+  border: 1px solid var(--line-strong);
+}
+.vl-range::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--sunken);
+  border: 1px solid var(--line-strong);
+}
+.vl-range::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--primary);
+}
+.vl-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--primary);
+  transition: transform 150ms var(--ease-out);
+}
+.vl-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--primary);
+}
+.vl-range:hover::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+.vl-range:focus-visible {
+  outline: none;
+}
+.vl-range:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.vl-range:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Native dialog backdrop: opaque tint, no blur. */
+dialog.vl-dialog::backdrop {
+  background: rgb(13 20 18 / 0.55);
+}
+
+@keyframes vl-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+.vl-skeleton {
+  animation: vl-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes vl-toast-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ------------------------------------------------------------ Lab engine */
+html.vl-dragging,
+html.vl-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+html.vl-dragging {
+  overscroll-behavior: none;
+}
+svg .vl-pick:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+svg .vl-target:focus-visible rect {
+  stroke: var(--focus);
+  stroke-width: 3;
+  stroke-dasharray: none;
+}
+svg .vl-slide:focus-visible .vl-ring,
+svg .vl-term:focus-visible .vl-ring {
+  display: inline;
+}
+svg .vl-term:focus {
+  outline: none;
+}
+.vl-ring {
+  display: none;
+}
+@keyframes vl-pour {
+  0% { transform: rotate(15deg); opacity: 0; }
+  12% { opacity: 1; }
+  30%, 72% { transform: rotate(105deg); opacity: 1; }
+  100% { transform: rotate(20deg); opacity: 0; }
+}
+@keyframes vl-stream {
+  0%, 28% { opacity: 0; }
+  34%, 70% { opacity: 0.9; }
+  76%, 100% { opacity: 0; }
+}
+@keyframes vl-dip {
+  0% { transform: translateY(40px); }
+  25%, 60% { transform: translateY(150px); }
+  100% { transform: translateY(0); }
+}
+@keyframes vl-pad-wet {
+  0%, 30% { fill: #f6f2e6; }
+}
+.vl-pour { animation: vl-pour 1000ms ease-in-out forwards; }
+.vl-stream { animation: vl-stream 1000ms linear forwards; }
+.vl-dip { animation: vl-dip 1100ms ease-in-out; }
+.vl-pad-wet { animation: vl-pad-wet 1100ms linear; }
+@media (prefers-reduced-motion: reduce) {
+  .vl-pour, .vl-stream { display: none; }
+  .vl-dip, .vl-pad-wet { animation: none; }
+}
